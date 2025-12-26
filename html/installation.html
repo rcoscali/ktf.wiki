@@ -1,0 +1,218 @@
+<!DOCTYPE html>
+
+<html lang="en" data-content_root="./">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" /><meta name="viewport" content="width=device-width, initial-scale=1" />
+
+    <title>4. Building and installing KTF &#8212; KTF v0.9 documentation</title>
+    <link rel="stylesheet" type="text/css" href="_static/pygments.css?v=4f649999" />
+    <link rel="stylesheet" type="text/css" href="_static/alabaster.css?v=cb25574f" />
+    <script src="_static/documentation_options.js?v=175e4471"></script>
+    <script src="_static/doctools.js?v=888ff710"></script>
+    <script src="_static/sphinx_highlight.js?v=dc90522c"></script>
+    <link rel="index" title="Index" href="genindex.html" />
+    <link rel="search" title="Search" href="search.html" />
+   
+  <link rel="stylesheet" href="_static/custom.css" type="text/css" />
+  
+  
+  <meta name="viewport" content="width=device-width, initial-scale=0.9, maximum-scale=0.9" />
+
+  </head><body>
+  
+
+    <div class="document">
+      <div class="documentwrapper">
+        <div class="bodywrapper">
+          
+
+          <div class="body" role="main">
+            
+  <section id="building-and-installing-ktf">
+<h1>4. Building and installing KTF<a class="headerlink" href="#building-and-installing-ktf" title="Link to this heading">¶</a></h1>
+<p>KTF’s user land side depends on googletest.
+The googletest project has seen some structural changes in moving from a
+project specific gtest-config via no package management support at all to
+recently introduce pkgconfig support. This version of KTF only supports
+building against a googletest (gtest) with pkgconfig support, which means
+that as of February 2018 you have to build googletest from source at
+github.</p>
+<p>Googletest has also recently been fairly in flux, and while we
+try to keep up to date with the official googletest version on Github,
+we have seen issues with changes that breaks KTF. We also have a small
+queue of enhancements and fixes to Googletest based on our experience
+and use of it a.o. with KTF. You can find the latest rebase of this
+version in the ktf branch of knuto/googletest at Github, but expect it
+to rebase as we move forward to keep it up-to-date.
+This version will at any time have been tested with KTF by us, since
+we use it internally. Let’s assume for the rest of these instructions
+that your source trees are below <code class="docutils literal notranslate"><span class="pre">~/src</span></code> and your build trees are
+under <code class="docutils literal notranslate"><span class="pre">~/build</span></code>:</p>
+<div class="highlight-default notranslate"><div class="highlight"><pre><span></span><span class="n">cd</span> <span class="o">~/</span><span class="n">src</span>
+<span class="n">git</span> <span class="n">clone</span> <span class="n">https</span><span class="p">:</span><span class="o">//</span><span class="n">github</span><span class="o">.</span><span class="n">com</span><span class="o">/</span><span class="n">knuto</span><span class="o">/</span><span class="n">googletest</span><span class="o">.</span><span class="n">git</span>
+</pre></div>
+</div>
+<p>or:</p>
+<div class="highlight-default notranslate"><div class="highlight"><pre><span></span><span class="n">cd</span> <span class="o">~/</span><span class="n">src</span>
+<span class="n">git</span> <span class="n">clone</span> <span class="n">https</span><span class="p">:</span><span class="o">//</span><span class="n">github</span><span class="o">.</span><span class="n">com</span><span class="o">/</span><span class="n">google</span><span class="o">/</span><span class="n">googletest</span><span class="o">.</span><span class="n">git</span>
+</pre></div>
+</div>
+<p>then:</p>
+<div class="highlight-default notranslate"><div class="highlight"><pre><span></span>mkdir -p ~/build/$(uname -r)
+cd ~/build/$(uname -r)
+mkdir googletest
+cd googletest
+cmake ~/src/googletest
+make
+sudo make install
+</pre></div>
+</div>
+<p>Default for googletest is to use static libraries.  If you want to use shared
+libraries for googletest, you can specify <code class="docutils literal notranslate"><span class="pre">-DBUILD_SHARED_LIBS=ON</span></code> to
+cmake. If you don’t want to install googletest into /usr/local, you can
+specify an alternate install path using <code class="docutils literal notranslate"><span class="pre">-DCMAKE_INSTALL_PREFIX=&lt;your</span> <span class="pre">path&gt;</span></code>
+to cmake for googletest, and similarly use <code class="docutils literal notranslate"><span class="pre">--prefix=&lt;your</span> <span class="pre">path&gt;</span></code> both for
+KTF and your own test modules. Note that on some distros, cmake version
+2 and 3 comes as different packages, make sure you get version 3, which may
+require you to use <code class="docutils literal notranslate"><span class="pre">cmake3</span></code> as command instead of cmake above.</p>
+<section id="building-the-standalone-version-of-ktf">
+<h2>Building the standalone version of KTF<a class="headerlink" href="#building-the-standalone-version-of-ktf" title="Link to this heading">¶</a></h2>
+<p>To build KTF from the standalone KTF git project,
+cd to your source tree then clone the ktf project:</p>
+<div class="highlight-default notranslate"><div class="highlight"><pre><span></span><span class="n">cd</span> <span class="o">~/</span><span class="n">src</span>
+<span class="o">&lt;</span><span class="n">clone</span> <span class="n">ktf</span><span class="o">&gt;</span>
+<span class="n">cd</span> <span class="n">ktf</span>
+<span class="n">autoreconf</span>
+</pre></div>
+</div>
+<p>Create a build directory somewhere outside the source tree to allow the
+same KTF source tree to be used against multiple versions of the
+kernel. Note that the configure command needs to use an absolute path -
+relative paths are not supported.
+Assuming for simplicity that you want to build for the running
+kernel but you can build for any installed <code class="docutils literal notranslate"><span class="pre">kernel-*-devel</span></code>:</p>
+<div class="highlight-default notranslate"><div class="highlight"><pre><span></span>cd ~/build/$(uname -r)
+mkdir ktf
+cd ktf
+~/src/ktf/configure KVER=$(uname -r)
+make
+</pre></div>
+</div>
+<p>Now you should have got a <code class="docutils literal notranslate"><span class="pre">kernel/ktf.ko</span></code> that works with your test kernel
+and modules for the <code class="docutils literal notranslate"><span class="pre">examples</span></code> and KTF <code class="docutils literal notranslate"><span class="pre">selftest</span></code> directories.
+Kernel objects will be installed under <code class="docutils literal notranslate"><span class="pre">kernel/</span></code>.</p>
+</section>
+<section id="setting-up-your-own-test-suite-based-on-ktf">
+<h2>Setting up your own test suite based on KTF<a class="headerlink" href="#setting-up-your-own-test-suite-based-on-ktf" title="Link to this heading">¶</a></h2>
+<p>You are now ready to create your own test modules based on KTF.
+KTF provides a script for setting up KTF based modules in a similar
+way as KTF, using the autotools measures implemented in KTF. The script
+assumes for simplicity that you want to have your source tree beside the
+ktf source:</p>
+<div class="highlight-default notranslate"><div class="highlight"><pre><span></span><span class="o">~/</span><span class="n">src</span><span class="o">/</span><span class="n">ktf</span><span class="o">/</span><span class="n">scripts</span><span class="o">/</span><span class="n">ktfnew</span> <span class="n">mysuite</span>
+</pre></div>
+</div>
+<p>Now go ahead and write your own kernel tests in <code class="docutils literal notranslate"><span class="pre">~/src/mysuite/kernel</span></code>, then
+similarly to KTF, build your new project with:</p>
+<div class="highlight-default notranslate"><div class="highlight"><pre><span></span>cd ~/build/$(uname -r)
+mkdir mysuite
+cd mysuite
+~/src/mysuite/configure KVER=$(uname -r)
+make
+</pre></div>
+</div>
+<p>By default, dependencies of KTF configured this way will depend directly on the
+KTF build tree, which is convenient during development.
+KTF also supports the <code class="docutils literal notranslate"><span class="pre">install</span></code> target, to allow KTF and test modules to
+be built and maintained more independently (dynamic linker support via library
+paths instead of -rpath etc). To set up your environment this way do as
+follows:</p>
+<div class="highlight-default notranslate"><div class="highlight"><pre><span></span>cd ~/build/$(uname -r)/ktf
+sudo make install
+cd ~/build/$(uname -r)/mysuite
+~/src/mysuite/configure KVER=$(uname -r) --with-ktf=/usr/local
+make
+</pre></div>
+</div>
+</section>
+<section id="options-for-configuring-against-a-kernel-base">
+<h2>Options for configuring against a kernel base<a class="headerlink" href="#options-for-configuring-against-a-kernel-base" title="Link to this heading">¶</a></h2>
+<p>The default configuration approach using <code class="docutils literal notranslate"><span class="pre">KVER</span></code> as sketched above is used to
+configure against a prebuilt kernel. KTF also supports configuring against a
+development kernel build tree. This can be a full in-source kernel build tree,
+or a separate built tree created using the kernel’s <code class="docutils literal notranslate"><span class="pre">make</span> <span class="pre">O=&lt;build</span> <span class="pre">root&gt;</span></code>
+method of building of-of-source. Instead of using <code class="docutils literal notranslate"><span class="pre">KVER</span></code>, instead let
+<code class="docutils literal notranslate"><span class="pre">KDIR</span></code> point to the root directory of the desired kernel build tree:</p>
+<div class="highlight-default notranslate"><div class="highlight"><pre><span></span>cd ~/build/$(uname -r)/ktf
+~/src/ktf/configure KDIR=$HOME/build/kernel
+make
+</pre></div>
+</div>
+</section>
+</section>
+
+
+          </div>
+          
+        </div>
+      </div>
+      <div class="sphinxsidebar" role="navigation" aria-label="main navigation">
+        <div class="sphinxsidebarwrapper">
+<h1 class="logo"><a href="index.html">KTF</a></h1>
+
+
+
+
+
+
+
+
+<h3>Navigation</h3>
+
+<div class="relations">
+<h3>Related Topics</h3>
+<ul>
+  <li><a href="index.html">Documentation overview</a><ul>
+  </ul></li>
+</ul>
+</div>
+<div id="searchbox" style="display: none" role="search">
+  <h3 id="searchlabel">Quick search</h3>
+    <div class="searchformwrapper">
+    <form class="search" action="search.html" method="get">
+      <input type="text" name="q" aria-labelledby="searchlabel" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false"/>
+      <input type="submit" value="Go" />
+    </form>
+    </div>
+</div>
+<script>document.getElementById('searchbox').style.display = "block"</script>
+
+
+
+
+
+
+
+
+        </div>
+      </div>
+      <div class="clearer"></div>
+    </div>
+    <div class="footer">
+      &copy;2025, Alan Maguire.
+      
+      |
+      Powered by <a href="http://sphinx-doc.org/">Sphinx 7.2.6</a>
+      &amp; <a href="https://github.com/bitprophet/alabaster">Alabaster 0.7.12</a>
+      
+      |
+      <a href="_sources/installation.rst.txt"
+          rel="nofollow">Page source</a>
+    </div>
+
+    
+
+    
+  </body>
+</html>

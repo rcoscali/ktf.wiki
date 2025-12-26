@@ -1,0 +1,384 @@
+<!DOCTYPE html>
+
+<html lang="en" data-content_root="./">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" /><meta name="viewport" content="width=device-width, initial-scale=1" />
+
+    <title>3. KTF kernel specific features &#8212; KTF v0.9 documentation</title>
+    <link rel="stylesheet" type="text/css" href="_static/pygments.css?v=4f649999" />
+    <link rel="stylesheet" type="text/css" href="_static/alabaster.css?v=cb25574f" />
+    <script src="_static/documentation_options.js?v=175e4471"></script>
+    <script src="_static/doctools.js?v=888ff710"></script>
+    <script src="_static/sphinx_highlight.js?v=dc90522c"></script>
+    <link rel="index" title="Index" href="genindex.html" />
+    <link rel="search" title="Search" href="search.html" />
+   
+  <link rel="stylesheet" href="_static/custom.css" type="text/css" />
+  
+  
+  <meta name="viewport" content="width=device-width, initial-scale=0.9, maximum-scale=0.9" />
+
+  </head><body>
+  
+
+    <div class="document">
+      <div class="documentwrapper">
+        <div class="bodywrapper">
+          
+
+          <div class="body" role="main">
+            
+  <section id="ktf-kernel-specific-features">
+<h1>3. KTF kernel specific features<a class="headerlink" href="#ktf-kernel-specific-features" title="Link to this heading">¶</a></h1>
+<section id="reference-to-module-internal-symbols">
+<h2>Reference to module internal symbols<a class="headerlink" href="#reference-to-module-internal-symbols" title="Link to this heading">¶</a></h2>
+<p>When working with unit tests, the need to access non-public interfaces
+often arises. In general non-public interfaces is of course not intended to
+be used by outside programs, but a test framework is somewhat special here
+in that it is often necessary or desirable to unit test internal
+data structures or algorithms even if they are not exposed. The program
+under test may be a complicated beast by itself and merely exercising the
+public interfaces may not be flexible enough to stress the internal code.
+Even if it is possible to get the necessary “pressure” from the outside
+like that, it might be much more challenging or require a lot more work.</p>
+<p>The usual method to gain access to internal interfaces is to be part of the
+internals. To some extent this is the way a lot of the kernel testing
+utilities operate. The obvious advantages of this is that the test code
+‘automatically’ follows the module and it’s changes. The disadvantage is
+that test code is tightly integrated with the code itself. One important
+goal with KTF is to make it possible to write detailed and sophisticated
+test code which does not affect the readability or complexity of the tested
+code.</p>
+<p>KTF contains a small python program, <code class="docutils literal notranslate"><span class="pre">resolve</span></code>, which
+parses a list of symbol names on the form:</p>
+<div class="highlight-default notranslate"><div class="highlight"><pre><span></span><span class="c1">#module first_module</span>
+<span class="c1">#header first_header.h</span>
+<span class="n">private_symbol1</span>
+<span class="n">private_symbol2</span>
+<span class="o">...</span>
+<span class="c1">#header second_header.h</span>
+<span class="c1">#module next_module</span>
+<span class="o">...</span>
+</pre></div>
+</div>
+<p>The output is a header file and a struct containing function pointers and
+some convenience macro definitions to make it possible to ‘use’ the
+internal functions just as one would if within the module. This logic is
+based on kallsyms, and would of course only work if that functionality is
+enabled in the kernel KTF compiles against. Access to internal symbols
+this way is controlled by the kernel config options CONFIG_KALLSYMS
+and CONFIG_KALLSYMS_ALL, which must be set to “y”.</p>
+<p>If you create a new test project using the <code class="docutils literal notranslate"><span class="pre">ktfnew</span></code> script, you can
+put your private symbol definitions in a file <code class="docutils literal notranslate"><span class="pre">ktf_syms.txt</span></code> in the
+kernel directory, and KTF will automatically generate <code class="docutils literal notranslate"><span class="pre">ktf_syms.h</span></code>,
+which you can then include in your test file to get to these symbols.
+This functionality is also used by the KTF selftests, which might
+serve as an example to get started.</p>
+<p>Note also that for exported symbols, if you build your module out-of-tree in
+addition to KTF and the test modules, you might need to also add those
+module’s <code class="docutils literal notranslate"><span class="pre">Module.symvers</span></code> files to <code class="docutils literal notranslate"><span class="pre">KBUILD_EXTRA_SYMBOLS</span></code>
+(See kernel documentation for this) to find them during test module build.</p>
+</section>
+<section id="requesting-callbacks-when-a-certain-function-gets-called-returns">
+<h2>Requesting callbacks when a certain function gets called/returns<a class="headerlink" href="#requesting-callbacks-when-a-certain-function-gets-called-returns" title="Link to this heading">¶</a></h2>
+<p>Tap into function entry using KTF entry probes.  Many tests need to
+move beyond kernel APIs and ensure that side effects (logging a
+message etc) occur.  A good way to do this is to probe entry of relevant
+functions.  In order to do so in KTF you need to:</p>
+<blockquote>
+<div><ul class="simple">
+<li><p>define an entry probe function with the same return value and arguments
+as the function to be probed</p></li>
+<li><p>within the body of the entry probe function, ensure return is wrapped with
+KTF_ENTRY_PROBE_RETURN(&lt;return value&gt;);</p></li>
+<li><p>entry probes need to registered for use and de-registered when done via
+KTF_[UN]REGISTER_ENTRY_PROBE(&lt;kernel function name&gt;, &lt;handler function&gt;).</p></li>
+</ul>
+</div></blockquote>
+<p>See example h4.c in examples/ for a simple case where we probe printk() and
+ensure it is called.</p>
+<p>Sometimes is is also useful to check that an intermediate function is returning
+an expected value.  Return probes can be used to register/probe function
+return.  In order to probe function return:</p>
+<blockquote>
+<div><ul class="simple">
+<li><p>define a return probe point; i.e
+KTF_RETURN_PROBE(&lt;kernel function&gt;, &lt;handler&gt;)</p></li>
+<li><p>within the body of the return probe the return value can be retrieved
+via KTF_RETURN_VALUE().  Type will obviously depend on the function
+probed so should be cast if dereferencing is required.</p></li>
+<li><p>return probes need to be registered for use and unregistered when done
+via KTF_[UN]REGISTER_RETURN_PROBE(&lt;kernel function name&gt;, &lt;handler&gt;).</p></li>
+</ul>
+</div></blockquote>
+<p>See example h4.c in examples/ for a simple case where we verify return value
+of printk().</p>
+<p>Note that this functionality is only available on kernels with CONFIG_KPPROBES
+and CONFIG_KRETPROBES set to “y”.</p>
+</section>
+<section id="overriding-functions">
+<h2>Overriding functions<a class="headerlink" href="#overriding-functions" title="Link to this heading">¶</a></h2>
+<p>in some cases, we wish to override harmful functions when inducing failues in
+tests (e.g. skb_panic()). Override is done via kprobes and we define as follows:</p>
+<div class="highlight-default notranslate"><div class="highlight"><pre><span></span><span class="n">KTF_OVERRIDE</span><span class="p">(</span><span class="n">oldfunc</span><span class="p">,</span> <span class="n">newfunc</span><span class="p">)</span>
+<span class="p">{</span>
+    <span class="o">...</span>
+    <span class="n">KTF_SET_RETURN_VALUE</span><span class="p">(</span><span class="mi">1</span><span class="p">);</span>
+    <span class="n">KTF_OVERRIDE_RETURN</span><span class="p">;</span>
+<span class="p">}</span>
+
+<span class="n">TEST</span><span class="p">(</span><span class="o">...</span><span class="p">)</span>
+<span class="p">{</span>
+    <span class="n">KTF_REGISTER_OVERRIDE</span><span class="p">(</span><span class="n">oldfunc</span><span class="p">,</span> <span class="n">newfunc</span><span class="p">);</span>
+    <span class="o">...</span>
+    <span class="n">KTF_UNREGISTER_OVERRIDE</span><span class="p">(</span><span class="n">oldfunc</span><span class="p">,</span> <span class="n">newfunc</span><span class="p">);</span>
+<span class="p">}</span>
+</pre></div>
+</div>
+<p>Override should be used sparingly; we’d rather test the code as-is and use
+entry/return probes where possible.</p>
+<p>Note that this functionality is only available on kernels with CONFIG_KPPROBES
+and CONFIG_KRETPROBES set to “y”.</p>
+</section>
+<section id="coverage-analytics">
+<h2>Coverage analytics<a class="headerlink" href="#coverage-analytics" title="Link to this heading">¶</a></h2>
+<p>While other coverage tools exist, they generally involve gcc-level support
+which is required at compile-time.  KTF offers kernel module coverage
+support via kprobes instead.  Tests can enable/disable coverage on a
+per-module basis, and coverage data can be retrieved via:</p>
+<div class="highlight-default notranslate"><div class="highlight"><pre><span></span><span class="c1"># more /sys/kernel/debug/ktf/coverage</span>
+</pre></div>
+</div>
+<p>For a given module we show how many of its functions were called versus the
+total, e.g.:</p>
+<div class="highlight-default notranslate"><div class="highlight"><pre><span></span><span class="c1"># cat /sys/kernel/debug/ktf/coverage</span>
+<span class="n">MODULE</span>               <span class="c1">#FUNCTIONS    #CALLED</span>
+<span class="n">selftest</span>             <span class="mi">14</span>            <span class="mi">1</span>
+</pre></div>
+</div>
+<p>We see 1 out of 14 functions was called when coverage was enabled.</p>
+<p>We can also see how many times each function was called:</p>
+<div class="highlight-default notranslate"><div class="highlight"><pre><span></span><span class="n">MODULE</span>          <span class="n">FUNCTION</span>                   <span class="n">COUNT</span>
+<span class="n">selftest</span>        <span class="n">myelem_free</span>                <span class="mi">0</span>
+<span class="n">selftest</span>        <span class="n">myelem_cmp</span>                 <span class="mi">0</span>
+<span class="n">selftest</span>        <span class="n">ktf_return_printk</span>          <span class="mi">0</span>
+<span class="n">selftest</span>        <span class="n">cov_counted</span>                <span class="mi">1</span>
+<span class="n">selftest</span>        <span class="n">dummy</span>                      <span class="mi">0</span>
+</pre></div>
+</div>
+<p>In addition, we can track memory allocated via kmem_cache_alloc()/kmalloc()
+originating from module functions we have enabled coverage for.  This
+allows us to track memory associated with the module specifically to find
+leaks etc.  If memory tracking is enabled, /sys/kernel/debug/ktf/coverage
+will show outstanding allocations - the stack at allocation time; the
+memory address and size.</p>
+<p>Coverage can be enabled via the “ktfcov” utility.  Syntax is as follows:</p>
+<div class="highlight-default notranslate"><div class="highlight"><pre><span></span><span class="n">ktfcov</span> <span class="p">[</span><span class="o">-</span><span class="n">d</span> <span class="n">module</span><span class="p">]</span> <span class="p">[</span><span class="o">-</span><span class="n">e</span> <span class="n">module</span> <span class="p">[</span><span class="o">-</span><span class="n">m</span><span class="p">]]</span>
+</pre></div>
+</div>
+<p>“-e” enables coverage for the specified module; “-d” disables coverage.
+“-m” in combination with “-e” enables memory tracking for the module under
+test.</p>
+<p>Note that this functionality is only available on kernels with CONFIG_KPPROBES
+and CONFIG_KRETPROBES set to “y”, and that CONFIG_KALLSYMS and
+CONFIG_KALLSYMS_ALL should be set to “y” also to get all exported and
+non-exported symbols.</p>
+</section>
+<section id="thread-execution">
+<h2>Thread execution<a class="headerlink" href="#thread-execution" title="Link to this heading">¶</a></h2>
+<p>KTF provides easy mechanisms to create and use kernel threads.
+Assertions can then be carried out in the created thread context
+also.  Threads can be created as follows, and we can if we wish
+wait for thread completion:</p>
+<div class="highlight-default notranslate"><div class="highlight"><pre><span></span><span class="n">TEST</span><span class="p">(</span><span class="n">foo</span><span class="p">,</span> <span class="n">bar</span><span class="p">)</span>
+<span class="p">{</span>
+    <span class="n">struct</span> <span class="n">ktf_thread</span> <span class="n">t</span><span class="p">;</span>
+
+    <span class="o">...</span>
+    <span class="n">KTF_THREAD_INIT</span><span class="p">(</span><span class="n">mythread</span><span class="p">,</span> <span class="o">&amp;</span><span class="n">t</span><span class="p">);</span>
+    <span class="n">KTF_THREAD_RUN</span><span class="p">(</span><span class="o">&amp;</span><span class="n">t</span><span class="p">);</span>
+    <span class="n">KTF_THREAD_WAIT_COMPLETED</span><span class="p">(</span><span class="o">&amp;</span><span class="n">t</span><span class="p">);</span>
+    <span class="o">...</span>
+<span class="p">}</span>
+</pre></div>
+</div>
+<p>The thread itself is defined as follows:</p>
+<div class="highlight-default notranslate"><div class="highlight"><pre><span></span><span class="n">KTF_THREAD</span><span class="p">(</span><span class="n">mythread</span><span class="p">)</span>
+<span class="p">{</span>
+    <span class="o">...</span>
+<span class="p">}</span>
+</pre></div>
+</div>
+<p>We can add assertions to the thread and they will be recorded/logged
+as part of the test.</p>
+</section>
+<section id="hybrid-tests">
+<h2>Hybrid tests<a class="headerlink" href="#hybrid-tests" title="Link to this heading">¶</a></h2>
+<p>KTF also allows mixing of user and kernel side code in the same test.
+This is useful if one wants for instance to verify that user land operations
+has certain effects in the kernel, for instance verify that a parameter is
+transferred or handled correctly in the kernel.</p>
+<p>Hybrid tests are specified by writing a user mode test using the special
+<code class="docutils literal notranslate"><span class="pre">HTEST()</span></code> macro instead of the normal <code class="docutils literal notranslate"><span class="pre">TEST()</span></code> macro. This macro takes
+Inside the macro, the special variable <code class="docutils literal notranslate"><span class="pre">self</span></code> can be used to refer to the
+test itself, and the macro <code class="docutils literal notranslate"><span class="pre">KTF_USERDATA()</span></code> can be used to get a pointer to
+an allocated instance of a test specific parameter struct. The user land test
+can then call the kernel side directly using <code class="docutils literal notranslate"><span class="pre">ktf::run_kernel_test(self)</span></code> An
+optional context name can be specified as a second argument to the call if
+needed. This can be done any number of times during the user land test and
+each call will transmit the struct value out-of-band to the kernel side. To
+the kernel this appears as separate test calls, but the kernel side have the
+option of aggregating or otherwise maintain state for the duration of the
+test.</p>
+<p>Declare the data structure to use for user/kernel out-of-band communication
+in a header file that is included both by the user and the kernel side:</p>
+<div class="highlight-default notranslate"><div class="highlight"><pre><span></span><span class="n">struct</span> <span class="n">my_params</span>
+<span class="p">{</span>
+    <span class="n">char</span> <span class="n">expected</span><span class="p">[</span><span class="mi">128</span><span class="p">];</span>
+    <span class="n">unsigned</span> <span class="n">long</span> <span class="n">mode</span><span class="p">;</span>
+<span class="p">};</span>
+</pre></div>
+</div>
+<p>The user land side of the test itself can then look like this:</p>
+<div class="highlight-default notranslate"><div class="highlight"><pre><span></span><span class="n">HTEST</span><span class="p">(</span><span class="n">foo</span><span class="p">,</span> <span class="n">hybrid</span><span class="p">)</span>
+<span class="p">{</span>
+    <span class="n">KTF_USERDATA</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">my_params</span><span class="p">,</span> <span class="n">data</span><span class="p">);</span>
+
+    <span class="o">&lt;</span><span class="n">normal</span> <span class="n">gtest</span> <span class="n">code</span><span class="o">&gt;</span>
+
+    <span class="n">strcpy</span><span class="p">(</span><span class="n">data</span><span class="o">-&gt;</span><span class="n">expected</span><span class="p">,</span> <span class="s2">&quot;something&quot;</span><span class="p">);</span>
+    <span class="n">data</span><span class="o">-&gt;</span><span class="n">mode</span> <span class="o">=</span> <span class="mi">0</span><span class="p">;</span>
+    <span class="n">ktf</span><span class="p">::</span><span class="n">run_kernel_test</span><span class="p">(</span><span class="bp">self</span><span class="p">);</span>
+
+    <span class="n">strcpy</span><span class="p">(</span><span class="n">data</span><span class="o">-&gt;</span><span class="n">expected</span><span class="p">,</span> <span class="s2">&quot;something_else&quot;</span><span class="p">);</span>
+    <span class="n">ktf</span><span class="p">::</span><span class="n">run_kernel_test</span><span class="p">(</span><span class="bp">self</span><span class="p">);</span>
+
+    <span class="o">&lt;</span><span class="n">normal</span> <span class="n">gtest</span> <span class="n">code</span><span class="o">&gt;</span>
+
+    <span class="o">...</span>
+<span class="p">}</span>
+</pre></div>
+</div>
+<p>On the kernel side, a hybrid test is written as a normal kernel test using
+the <code class="docutils literal notranslate"><span class="pre">TEST()</span></code> macro, and the test must be added using <code class="docutils literal notranslate"><span class="pre">ADD_TEST()</span></code> as
+usual. Include the user land header file to know the data type of the
+out-of-band parameter block. Invoke the macro <code class="docutils literal notranslate"><span class="pre">KTF_USERDATA()</span></code> to get a
+size validated pointer to the user land provided data. If no data is
+available, the test will silently exit. This is by purpose - if the kernel
+test is executed from a test program that does not have the associated user
+land code, such as for instance <code class="docutils literal notranslate"><span class="pre">ktfrun</span></code>, it will just appear as a test
+with no assertions in it, and not create any errors. If on the other hand the
+parameter block does not match in size, an assertion is thrown and the test
+exits:</p>
+<div class="highlight-default notranslate"><div class="highlight"><pre><span></span><span class="n">TEST</span><span class="p">(</span><span class="n">foo</span><span class="p">,</span> <span class="n">hybrid</span><span class="p">)</span>
+<span class="p">{</span>
+    <span class="n">KTF_USERDATA</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">my_params</span><span class="p">,</span> <span class="n">data</span><span class="p">);</span>
+
+    <span class="o">...</span>
+    <span class="k">if</span> <span class="p">(</span><span class="n">strcmp</span><span class="p">(</span><span class="n">data</span><span class="o">-&gt;</span><span class="n">expected</span><span class="p">,</span> <span class="s2">&quot;something&quot;</span><span class="p">)</span> <span class="o">==</span> <span class="mi">0</span><span class="p">)</span>
+       <span class="o">...</span>
+       <span class="n">EXPECT</span><span class="p">(</span> <span class="o">...</span> <span class="p">)</span>
+
+    <span class="o">...</span>
+<span class="p">}</span>
+</pre></div>
+</div>
+</section>
+<section id="running-tests-and-examining-results-via-debugfs">
+<h2>Running tests and examining results via debugfs<a class="headerlink" href="#running-tests-and-examining-results-via-debugfs" title="Link to this heading">¶</a></h2>
+<p>In addition to the netlink interface used by the Googletest integrated frontend code,
+we provide debugfs interfaces for examining the results of the
+last test run and for running tests which do not require configuration
+specification. Individual ktf testsets can be run via:</p>
+<div class="highlight-default notranslate"><div class="highlight"><pre><span></span><span class="n">cat</span> <span class="o">/</span><span class="n">sys</span><span class="o">/</span><span class="n">kernel</span><span class="o">/</span><span class="n">debug</span><span class="o">/</span><span class="n">ktf</span><span class="o">/</span><span class="n">run</span><span class="o">/&lt;</span><span class="n">testset</span><span class="o">&gt;</span>
+</pre></div>
+</div>
+<p>Individual tests can be run via:</p>
+<div class="highlight-default notranslate"><div class="highlight"><pre><span></span><span class="n">cat</span> <span class="o">/</span><span class="n">sys</span><span class="o">/</span><span class="n">kernel</span><span class="o">/</span><span class="n">debug</span><span class="o">/</span><span class="n">ktf</span><span class="o">/</span><span class="n">run</span><span class="o">/&lt;</span><span class="n">testset</span><span class="o">&gt;-</span><span class="n">tests</span><span class="o">/&lt;</span><span class="n">test</span><span class="o">&gt;</span>
+</pre></div>
+</div>
+<p>Results can be displayed for the last run via:</p>
+<div class="highlight-default notranslate"><div class="highlight"><pre><span></span><span class="n">cat</span> <span class="o">/</span><span class="n">sys</span><span class="o">/</span><span class="n">kernel</span><span class="o">/</span><span class="n">debug</span><span class="o">/</span><span class="n">ktf</span><span class="o">/</span><span class="n">results</span><span class="o">/&lt;</span><span class="n">testset</span><span class="o">&gt;</span>
+</pre></div>
+</div>
+<p>Individual tests can be run via:</p>
+<div class="highlight-default notranslate"><div class="highlight"><pre><span></span><span class="n">cat</span> <span class="o">/</span><span class="n">sys</span><span class="o">/</span><span class="n">kernel</span><span class="o">/</span><span class="n">debug</span><span class="o">/</span><span class="n">ktf</span><span class="o">/</span><span class="n">results</span><span class="o">/&lt;</span><span class="n">testset</span><span class="o">&gt;-</span><span class="n">tests</span><span class="o">/&lt;</span><span class="n">test</span><span class="o">&gt;</span>
+</pre></div>
+</div>
+<p>These interfaces bypasses use of the netlink socket API
+and provide a simple way to keep track of test failures.  It can
+be useful to log into a machine and examine what tests were run
+without having console history available.</p>
+<p>In particular:</p>
+<div class="highlight-default notranslate"><div class="highlight"><pre><span></span><span class="n">cat</span> <span class="o">/</span><span class="n">sys</span><span class="o">/</span><span class="n">kernel</span><span class="o">/</span><span class="n">debug</span><span class="o">/</span><span class="n">ktf</span><span class="o">/</span><span class="n">run</span><span class="o">/*</span>
+</pre></div>
+</div>
+<p>…is a useful way of running all KTF tests.</p>
+</section>
+</section>
+
+
+          </div>
+          
+        </div>
+      </div>
+      <div class="sphinxsidebar" role="navigation" aria-label="main navigation">
+        <div class="sphinxsidebarwrapper">
+<h1 class="logo"><a href="index.html">KTF</a></h1>
+
+
+
+
+
+
+
+
+<h3>Navigation</h3>
+
+<div class="relations">
+<h3>Related Topics</h3>
+<ul>
+  <li><a href="index.html">Documentation overview</a><ul>
+  </ul></li>
+</ul>
+</div>
+<div id="searchbox" style="display: none" role="search">
+  <h3 id="searchlabel">Quick search</h3>
+    <div class="searchformwrapper">
+    <form class="search" action="search.html" method="get">
+      <input type="text" name="q" aria-labelledby="searchlabel" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false"/>
+      <input type="submit" value="Go" />
+    </form>
+    </div>
+</div>
+<script>document.getElementById('searchbox').style.display = "block"</script>
+
+
+
+
+
+
+
+
+        </div>
+      </div>
+      <div class="clearer"></div>
+    </div>
+    <div class="footer">
+      &copy;2025, Alan Maguire.
+      
+      |
+      Powered by <a href="http://sphinx-doc.org/">Sphinx 7.2.6</a>
+      &amp; <a href="https://github.com/bitprophet/alabaster">Alabaster 0.7.12</a>
+      
+      |
+      <a href="_sources/features.rst.txt"
+          rel="nofollow">Page source</a>
+    </div>
+
+    
+
+    
+  </body>
+</html>

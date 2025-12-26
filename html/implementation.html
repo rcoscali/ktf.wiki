@@ -1,0 +1,160 @@
+<!DOCTYPE html>
+
+<html lang="en" data-content_root="./">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" /><meta name="viewport" content="width=device-width, initial-scale=1" />
+
+    <title>2. Implementation &#8212; KTF v0.9 documentation</title>
+    <link rel="stylesheet" type="text/css" href="_static/pygments.css?v=4f649999" />
+    <link rel="stylesheet" type="text/css" href="_static/alabaster.css?v=cb25574f" />
+    <script src="_static/documentation_options.js?v=175e4471"></script>
+    <script src="_static/doctools.js?v=888ff710"></script>
+    <script src="_static/sphinx_highlight.js?v=dc90522c"></script>
+    <link rel="index" title="Index" href="genindex.html" />
+    <link rel="search" title="Search" href="search.html" />
+   
+  <link rel="stylesheet" href="_static/custom.css" type="text/css" />
+  
+  
+  <meta name="viewport" content="width=device-width, initial-scale=0.9, maximum-scale=0.9" />
+
+  </head><body>
+  
+
+    <div class="document">
+      <div class="documentwrapper">
+        <div class="bodywrapper">
+          
+
+          <div class="body" role="main">
+            
+  <section id="implementation">
+<h1>2. Implementation<a class="headerlink" href="#implementation" title="Link to this heading">¶</a></h1>
+<p>KTF consists of a kernel part and a user part. The role of the user part is to query the kernel
+for available tests, and provide mechanisms for executing a selected set or all the available
+tests, and report the results. The core ktf kernel module simply provides some APIs to write
+assertions and run tests and to communicate about tests and results with user mode.
+A simple generic Netlink protocol is used for the communication.</p>
+<section id="user-mode-implementation">
+<h2>User mode implementation<a class="headerlink" href="#user-mode-implementation" title="Link to this heading">¶</a></h2>
+<p>Since test filtering and reporting is something existing unit test frameworks for
+user space code already does well, the implementation of KTF simply leverages that.
+The current version supports an integration with gtest (Googletest), which provides a lot of
+these features in a flexible way, but in principle alternative implementations could
+use the reporting of any other user level unit test framework. The use of gtest also allows this
+documentation to be shorter, as many of the features in gtest are automatically available for KTF as well.
+More information about Googletest features can be found here: <a class="reference external" href="https://github.com/google/googletest">https://github.com/google/googletest</a></p>
+</section>
+<section id="kernel-mode-implementation">
+<h2>Kernel mode implementation<a class="headerlink" href="#kernel-mode-implementation" title="Link to this heading">¶</a></h2>
+<p>The kernel side of KTF implements a simple API for tracking test modules,
+writing tests, support functions and and a set of assertion macros, some
+tailored for typical kernel usage, such as <code class="docutils literal notranslate"><span class="pre">ASSERT_OK_ADDR_GOTO()</span></code>
+as a kernel specific macro to check for a valid address with a label to jump to if the
+assertion fails. After all as we are still in the kernel, tests would always need to clean up for
+themselves even though in the context of ktf.</p>
+<p>KTF supports two distinct classes of tests:</p>
+<ul class="simple">
+<li><p>Pure kernel mode tests</p></li>
+<li><p>Hybrid tests</p></li>
+</ul>
+<p>Pure kernel mode tests are tests that are fully implemented in kernel space.
+This is the most straightforward mode and resembles ordinary user land unit testing
+in kernel mode. If you only have kernel mode tests, you will only ever need one user level program
+similar to user/ktfrun.cpp, since all test development takes place on the kernel side.</p>
+<p>Hybrid tests are for testing and making assumptions about the user/kernel communication, for instance
+if a parameter supplied from user mode is interpreted the intended way when it arrives at it’s kernel
+destination. For such tests you need to tell ktf (from user space) when the kernel part of the test
+is going to be executed - this can happen multiple times depending on your test needs.
+Apart from that it works mostly like a normal gtest user level test.</p>
+</section>
+<section id="kernel-integration-of-ktf-or-ktf-as-a-separate-git-project">
+<h2>Kernel integration of KTF or KTF as a separate git project?<a class="headerlink" href="#kernel-integration-of-ktf-or-ktf-as-a-separate-git-project" title="Link to this heading">¶</a></h2>
+<p>Yes. A lot of test infrastructure and utilities for the Linux kernel
+is implemented as part of the linux kernel git project.
+This has some obvious benefits, such as</p>
+<ul class="simple">
+<li><p>Always being included</p></li>
+<li><p>When APIs are changed, test code can be updated atomically with the rest of the kernel</p></li>
+<li><p>Higher visibility and easier access</p></li>
+<li><p>Easier integration with internal kernel interfaces useful for testing.</p></li>
+</ul>
+<p>On the other hand providing KTF as a separate project allows</p>
+<ul class="simple">
+<li><p>With some use of <code class="docutils literal notranslate"><span class="pre">KERNEL_VERSION</span></code> and <code class="docutils literal notranslate"><span class="pre">LINUX_VERSION_CODE</span></code>, up-to-date KTF code and tests
+can be allowed to work across kernel versions.</p></li>
+<li><p>This in turn allows a single set of newly developed tests to be
+simultaneously tested against multiple older kernels, possibly
+detecting more bugs, or instances of bugs not backported.</p></li>
+</ul>
+<p>So we will continue to support both, and have work in progress to simplify
+the maintenance and synchronization of the two versions, and allow the
+additional tooling to extend to KTF client test suites as well.</p>
+</section>
+</section>
+
+
+          </div>
+          
+        </div>
+      </div>
+      <div class="sphinxsidebar" role="navigation" aria-label="main navigation">
+        <div class="sphinxsidebarwrapper">
+<h1 class="logo"><a href="index.html">KTF</a></h1>
+
+
+
+
+
+
+
+
+<h3>Navigation</h3>
+
+<div class="relations">
+<h3>Related Topics</h3>
+<ul>
+  <li><a href="index.html">Documentation overview</a><ul>
+  </ul></li>
+</ul>
+</div>
+<div id="searchbox" style="display: none" role="search">
+  <h3 id="searchlabel">Quick search</h3>
+    <div class="searchformwrapper">
+    <form class="search" action="search.html" method="get">
+      <input type="text" name="q" aria-labelledby="searchlabel" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false"/>
+      <input type="submit" value="Go" />
+    </form>
+    </div>
+</div>
+<script>document.getElementById('searchbox').style.display = "block"</script>
+
+
+
+
+
+
+
+
+        </div>
+      </div>
+      <div class="clearer"></div>
+    </div>
+    <div class="footer">
+      &copy;2025, Alan Maguire.
+      
+      |
+      Powered by <a href="http://sphinx-doc.org/">Sphinx 7.2.6</a>
+      &amp; <a href="https://github.com/bitprophet/alabaster">Alabaster 0.7.12</a>
+      
+      |
+      <a href="_sources/implementation.rst.txt"
+          rel="nofollow">Page source</a>
+    </div>
+
+    
+
+    
+  </body>
+</html>
